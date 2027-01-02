@@ -1,0 +1,22 @@
+name: Publish Wallos 1.2.11
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.2.11.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish verified Android package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create v1.2.11 Wallos-Solo-ZH.apk wallos-android-solo-zh-source.zip SHA256SUMS \
+            --target "$GITHUB_SHA" --title "Wallos 1.2.11" --notes-file RELEASE.md

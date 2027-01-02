@@ -58,24 +58,9 @@ fun BackButton(onClick: () -> Unit) {
 /** Where [SubscriptionIcon] finds logo files. */
 val LocalLogoFile = staticCompositionLocalOf<(String) -> File> { error("No logo folder") }
 
-/** A subscription's logo, in the version that suits the theme where there are two. */
 @Composable
-fun SubscriptionIcon(subscription: Subscription, modifier: Modifier = Modifier, size: Dp = 44.dp, alignment: Alignment = Alignment.Center) {
-    // "dark" ink is the version for a light page, and the other way round.
-    val native = when (subscription.logoTextColor) {
-        "dark" -> false
-        "light" -> true
-        else -> null
-    }
-    val darkPage = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val variant = subscription.logoVariant?.takeIf { native != null && LocalLogoFile.current(it).isFile }
-    if (variant == null) {
-        SubscriptionIcon(subscription.name, subscription.logo, modifier, size, alignment)
-        return
-    }
-    val shown = if (darkPage == native) subscription.logo else variant
-    SubscriptionIcon(subscription.name, shown, modifier, size, alignment)
-}
+fun SubscriptionIcon(subscription: Subscription, modifier: Modifier = Modifier, size: Dp = 44.dp) =
+    ServiceIcon(subscription.name, modifier, size)
 
 /** The logo, or the first letter of the name without one. */
 @Composable
@@ -92,14 +77,6 @@ fun SubscriptionIcon(name: String, logo: String?, modifier: Modifier = Modifier,
     }
     // Straight on the card, as in the web app.
     AsyncImage(file, contentDescription = null, modifier.size(size).padding(2.dp), alignment = alignment, contentScale = ContentScale.Fit)
-}
-
-/** A logo given room to be wide, against the left edge as the web app's cards have it. */
-@Composable
-fun SubscriptionLogo(subscription: Subscription, width: Dp, height: Dp, modifier: Modifier = Modifier) {
-    // Without a logo the monogram stays square.
-    val frame = if (subscription.logo == null) modifier.size(height) else modifier.width(width).height(height)
-    SubscriptionIcon(subscription, frame, height, Alignment.CenterStart)
 }
 
 /** The first letter of a name. */
@@ -177,7 +154,7 @@ fun PanelRow(text: String, icon: Int? = null, overline: String? = null, selected
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        icon?.let { Icon(painterResource(it), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        icon?.let { Icon(painterResource(it), contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) }
         Column(Modifier.weight(1f)) {
             overline?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Text(text, style = MaterialTheme.typography.bodyLarge)
@@ -194,9 +171,9 @@ fun filledCard() = CardDefaults.cardColors(containerColor = MaterialTheme.colorS
 
 /** The top bar is part of the page, also once something has scrolled under it. */
 @Composable
-fun barColors() = TopAppBarDefaults.topAppBarColors(
-    containerColor = MaterialTheme.colorScheme.background,
-    scrolledContainerColor = MaterialTheme.colorScheme.background,
+fun barColors(base: androidx.compose.ui.graphics.Color = pageBase) = TopAppBarDefaults.topAppBarColors(
+    containerColor = base, scrolledContainerColor = base,
+    navigationIconContentColor = pageInk, titleContentColor = pageInk, actionIconContentColor = pageInk,
 )
 
 /** Rows get a container of their own against the page. */

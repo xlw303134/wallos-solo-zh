@@ -1,34 +1,39 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package com.wallosapp.android.ui
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import com.wallosapp.core.BillingSchedule
+import com.wallosapp.core.Cycle
 
-import com.wallosapp.android.data.SubscriptionDetails
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.Card
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.Alignment
-import android.graphics.BitmapFactory
+import androidx.compose.runtime.remember
+
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.runtime.produceState
-import com.wallosapp.android.data.Subscription
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.sp
+
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CardDefaults
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,18 +41,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,136 +64,128 @@ fun DetailsScreen(viewModel: AppViewModel, id: Long, onBack: () -> Unit, onEdit:
     val subscriptions by viewModel.subscriptions.collectAsStateWithLifecycle()
     val today by viewModel.today.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
-    val notifyDays = viewModel.settings.collectAsStateWithLifecycle().value?.notifyDays ?: 1
+    var confirmPlan by rememberSaveable(id) { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val item = subscriptions?.firstOrNull { it.subscription.id == id }
 
+    val colors = MaterialTheme.colorScheme
+    val name = item?.subscription?.name.orEmpty()
+    val service = remember(name) { Service.match(name) }
+    val tint = Color(service.tint)
+    val sky = remember(service, colors.surface) {
+        // Deepen the brand colour at the toolbar, then fade into a lightly tinted surface.
+        val vivid = when (service) {
+            Service.GPT -> Color(0xFF009B7D)
+            Service.GEMINI -> Color(0xFF305EED)
+            Service.CLAUDE -> Color(0xFFE75D34)
+            Service.PROXY -> Color(0xFF246AC9)
+            else -> {
+                val low = minOf(tint.red, tint.green, tint.blue)
+                fun channel(value: Float) = (value + (value - low) * .22f - low * .36f).coerceIn(0f, 1f)
+                Color(channel(tint.red), channel(tint.green), channel(tint.blue))
+            }
+        }
+        val base = if (colors.surface.luminance() > .5f) colors.surface else lerp(colors.surface, Color.White, .18f)
+        Brush.verticalGradient(
+            0f to lerp(vivid, Color.Black, .25f),
+            .36f to vivid,
+            1f to lerp(base, vivid, .09f),
+        )
+    }
     Scaffold(
+        modifier = Modifier.background(sky),
+        containerColor = Color.Transparent,
+        contentColor = colors.onSurface,
         topBar = {
-            TopAppBar(
-                colors = barColors(),
-                // A little less than the usual 64dp, which is a lot of room above the logo.
+            androidx.compose.material3.TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent,
+                    titleContentColor = Color.White, navigationIconContentColor = Color.White,
+                ),
                 expandedHeight = 56.dp,
-                title = {},
+                title = { Text(stringResource(R.string.detail_title)) },
                 navigationIcon = { if (showBack) BackButton(onBack) },
-                actions = {
-                    IconButton(onClick = onEdit, enabled = item != null) {
-                        Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.edit))
-                    }
-                    IconButton(
-                        onClick = dropUnlessResumed {
-                            viewModel.clone(id)
-                            onBack()
-                        },
-                        enabled = item != null,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_copy), contentDescription = stringResource(R.string.clone))
-                    }
-                    IconButton(onClick = { confirmDelete = true }, enabled = item != null) {
-                        Icon(painterResource(R.drawable.ic_delete), contentDescription = stringResource(R.string.delete))
-                    }
-                },
             )
-        },
-        bottomBar = {
-            item?.subscription?.url?.takeIf { it.isNotBlank() }?.let { WebsiteButton(it) }
         },
     ) { padding ->
         if (item == null) return@Scaffold
         val subscription = item.subscription
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = pageInset).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // The subscription on its own, then what it costs, then when it is due, then the rest.
-            // Without a logo of its own there is nothing to show: a lone letter in a big box is no picture.
-            val hasLogo = subscription.logo?.let(LocalLogoFile.current)?.isFile == true
-            if (!hasLogo) {
-                Spacer(Modifier.height(4.dp))
-            } else {
-                // Tall and square logos fit a square; a wide one has room to spread.
-                val shape = rememberLogoShape(subscription)
-                if (shape != null && shape > 1.3f) {
-                    // As wide as the screen allows without growing taller than 100dp, so the frame is the picture and no more.
-                    val width = minOf(288.dp, 100.dp * shape)
-                    SubscriptionIcon(subscription, Modifier.widthIn(max = width).fillMaxWidth().aspectRatio(shape).trimmed(bottom = 12.dp), size = 100.dp)
-                } else {
-                    SubscriptionIcon(subscription, Modifier.trimmed(bottom = 12.dp), size = 128.dp)
-                }
-            }
-            Text(
-                subscription.name, Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                // The web panel's chips.
-                if (subscription.inactive) Chip(R.string.inactive)
-                if (subscription.cycle.recurring && !subscription.inactive && item.isPaid(today)) Chip(R.string.paid)
-                Chip(
-                    when {
-                        !subscription.cycle.recurring -> R.string.renewal_one_time
-                        subscription.autoRenew -> R.string.renewal_automatic
-                        else -> R.string.renewal_manual
-                    },
-                )
-            }
-            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        formatMoney(subscription.price, item.currency),
-                        style = MaterialTheme.typography.displayMediumEmphasized, color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    if (subscription.cycle.recurring) {
-                        Text(
-                            scheduleName(subscription.cycle, subscription.frequency),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                        )
-                    }
-                }
-            }
-
             val current = subscription.cycle.recurring && !subscription.inactive
-            if (current) {
-                val progress = item.progress(today)
-                Panel {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(dueText(subscription.nextPayment, today), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            Text(formatDate(subscription.nextPayment), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        LinearProgressIndicator(progress = { (progress / 100f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp), drawStopIndicator = {})
-                        Text(stringResource(R.string.billing_progress, progress), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val price = remember(subscription.price, item.currency) { formatMoney(subscription.price, item.currency) }
+            Surface(shape = RoundedCornerShape(24.dp), modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(.68f)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 17.dp)) {
+                    SubscriptionIcon(subscription, size = 32.dp)
+                    Text(subscription.name, Modifier.padding(horizontal = 14.dp).padding(top = 8.dp),
+                        style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                    if (!subscription.inactive) Text(formatDate(subscription.nextPayment), Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Canvas(Modifier.fillMaxWidth().height(30.dp)) {
+                        val radius = 9.dp.toPx()
+                        drawCircle(Color.Transparent, radius, Offset(0f, center.y), blendMode = BlendMode.Clear)
+                        drawCircle(Color.Transparent, radius, Offset(size.width, center.y), blendMode = BlendMode.Clear)
+                        drawLine(colors.outlineVariant, Offset(radius * 2, center.y), Offset(size.width - radius * 2, center.y),
+                            1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
                     }
+                    Text(price, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 20.sp, lineHeight = 28.sp, fontFeatureSettings = "tnum"))
                 }
-                val paid = item.isPaid(today)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { viewModel.setPaid(id, !paid) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f)) {
-                        Icon(painterResource(R.drawable.ic_check), contentDescription = null, Modifier.padding(end = 8.dp))
-                        Text(stringResource(if (paid) R.string.unmark_paid else R.string.mark_paid))
-                    }
-                    if (!subscription.autoRenew) {
-                        FilledTonalButton(onClick = { viewModel.renew(id) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f)) {
-                            Icon(painterResource(R.drawable.ic_renew), contentDescription = null, Modifier.padding(end = 8.dp))
-                            Text(stringResource(R.string.renew))
+            }
+            Surface(shape = CircleShape, color = colors.surface) {
+                Text(if (current) dueText(subscription.nextPayment, today)
+                    else stringResource(if (subscription.inactive) R.string.inactive else R.string.renewal_one_time),
+                    Modifier.padding(horizontal = 18.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = if (current && subscription.nextPayment < today) colors.error else colors.onSurface)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TicketAction(R.string.edit, R.drawable.ic_edit, Modifier.weight(1f), onEdit)
+                TicketAction(R.string.clone, R.drawable.ic_copy, Modifier.weight(1f), dropUnlessResumed {
+                    viewModel.clone(id)
+                    onBack()
+                })
+                TicketAction(R.string.delete, R.drawable.ic_delete, Modifier.weight(1f)) { confirmDelete = true }
+            }
+            if (subscription.cycle.recurring) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = lerp(tint, Color.Black, .28f), contentColor = Color.White),
+                        onClick = { if (subscription.inactive) confirmPlan = true else viewModel.renew(id) },
+                        modifier = Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.renew)) }
+                    if (current) {
+                        Button(colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = colors.surface, contentColor = colors.error),
+                            onClick = { confirmPlan = true }, modifier = Modifier.weight(1f).height(48.dp)) {
+                            Text("退订")
                         }
                     }
                 }
             }
+            if (confirmPlan) {
+                val restart = subscription.inactive
+                AlertDialog(onDismissRequest = { confirmPlan = false },
+                    title = { Text(if (restart) "重新订阅" else "确认退订") },
+                    text = { Text(if (restart) "从今天起续订一个月，至${formatDate(java.time.LocalDate.now().plusMonths(1))}。仅更新本机记录，不会扣款。"
+                        else "保留这条记录，并从费用统计中移除。实际扣款需在服务商处取消。") },
+                    confirmButton = {
+                        ConfirmButton(if (restart) R.string.renew else R.string.unsubscribe, destructive = !restart) {
+                            confirmPlan = false
+                            if (restart) viewModel.restart(id) else viewModel.unsubscribe(id)
+                        }
+                    },
+                    dismissButton = { CancelButton { confirmPlan = false } })
+            }
 
-            // One panel, a row for each, the next payment already shown above where there is one.
             val rows = buildList {
-                if (!current) add((if (subscription.cycle.recurring) R.string.next_payment else R.string.payment_date) to formatDate(subscription.nextPayment))
+                add(R.string.price to price)
+                add(R.string.category to item.categories.joinToString { categoryLabel(it.name) }.ifBlank { stringResource(R.string.no_category) })
                 subscription.startDate?.let { add(R.string.start_date to formatDate(it)) }
-                if (item.categories.isNotEmpty()) add(R.string.categories to item.categories.joinToString { it.name })
+                if (!subscription.inactive) add((if (subscription.cycle.recurring) R.string.next_payment else R.string.payment_date) to formatDate(subscription.nextPayment))
                 folders.firstOrNull { it.id == subscription.folderId }?.let { add(R.string.folder to it.name) }
-                if (subscription.notify) {
-                    add(R.string.notify_me to noticeName(subscription.notifyDaysBefore?.takeIf { it >= 0 } ?: notifyDays))
-                }
-                subscription.cancellationDate?.let { add(R.string.cancellation_notification to formatDate(it)) }
             }
             if (rows.isNotEmpty()) {
                 Panel {
@@ -241,51 +231,14 @@ fun DetailsScreen(viewModel: AppViewModel, id: Long, onBack: () -> Unit, onEdit:
     }
 }
 
-/** The logo's width over its height, once read from the file; null without a picture. */
 @Composable
-private fun rememberLogoShape(subscription: Subscription): Float? {
-    val file = subscription.logo?.let(LocalLogoFile.current)?.takeIf { it.isFile }
-    return produceState<Float?>(null, file) {
-        value = file?.let {
-            withContext(Dispatchers.IO) {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(it.path, bounds)
-                if (bounds.outHeight > 0) bounds.outWidth.toFloat() / bounds.outHeight else null
-            }
+private fun TicketAction(label: Int, icon: Int, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(21.dp),
+        contentColor = if (label == R.string.delete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) {
+        Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(painterResource(icon), null, Modifier.size(19.dp))
+            Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
         }
-    }.value
-}
-
-/** Takes space off the bottom of what it is on, so that what follows moves up. */
-private fun Modifier.trimmed(bottom: Dp) = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    layout(placeable.width, (placeable.height - bottom.roundToPx()).coerceAtLeast(0)) { placeable.place(0, 0) }
-}
-
-/** Opens the subscription's website, from the foot of the screen. */
-@Composable
-private fun WebsiteButton(url: String) {
-    val browser = LocalUriHandler.current
-    val address = url.trim().let {
-        if (it.startsWith("http://", true) || it.startsWith("https://", true)) it else "https://$it"
-    }
-    // Nothing to do on a phone without a browser, or with an address that is none.
-    FilledTonalButton(
-        onClick = { runCatching { browser.openUri(address) } },
-        shapes = ButtonDefaults.shapes(),
-        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        Icon(painterResource(R.drawable.ic_open), contentDescription = null, Modifier.padding(end = 8.dp))
-        Text(stringResource(R.string.url))
-    }
-}
-
-@Composable
-private fun Chip(label: Int) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-        Text(
-            stringResource(label), Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-            style = MaterialTheme.typography.labelMedium,
-        )
     }
 }

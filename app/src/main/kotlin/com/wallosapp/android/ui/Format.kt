@@ -51,19 +51,6 @@ fun cycleName(cycle: Cycle): String = stringResource(
     },
 )
 
-@Composable
-fun scheduleName(cycle: Cycle, frequency: Int): String {
-    // "Daily" and the like are words of their own: in some languages the plural
-    // form for one is also the one for 21.
-    val (once, plural) = when (cycle) {
-        Cycle.DAYS -> R.string.schedule_daily to R.plurals.every_days
-        Cycle.WEEKS -> R.string.period_weekly to R.plurals.every_weeks
-        Cycle.MONTHS -> R.string.period_monthly to R.plurals.every_months
-        Cycle.YEARS -> R.string.schedule_yearly to R.plurals.every_years
-        Cycle.ONE_TIME -> return stringResource(R.string.cycle_one_time)
-    }
-    return if (frequency == 1) stringResource(once) else pluralStringResource(plural, frequency, frequency)
-}
 
 @Composable
 fun dueText(next: LocalDate, today: LocalDate): String {

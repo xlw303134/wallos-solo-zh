@@ -44,14 +44,15 @@ data class Trends(
     val heaviestMonth: MonthTotal? get() = projection.maxByOrNull { it.total }?.takeIf { it.total > 0 }
 }
 
-fun trends(items: List<StatItem>, today: LocalDate, history: List<CostPoint>, monthlyBudget: Double?): Trends {
+fun trends(items: List<StatItem>, today: LocalDate, history: List<CostPoint>, monthlyBudget: Double?, months: Int = 12): Trends {
+    require(months in 1..12)
     val converted = items.filter { it.price != null }
     val recurring = converted.filter { !it.inactive && it.cycle.recurring }
 
     val start = YearMonth.from(today).plusMonths(1)
-    val end = start.plusMonths(12).atDay(1)
+    val end = start.plusMonths(months.toLong()).atDay(1)
     val totals = LinkedHashMap<YearMonth, Double>()
-    for (i in 0L until 12L) totals[start.plusMonths(i)] = 0.0
+    for (i in 0L until months.toLong()) totals[start.plusMonths(i)] = 0.0
     for (item in recurring) {
         val every = maxOf(1, item.frequency).toLong()
         val day = BillingSchedule.anchorDay(item.anchor, item.nextPayment)

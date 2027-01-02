@@ -4,17 +4,14 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.work.ExistingWorkPolicy
 import com.wallosapp.android.WallosApplication
 import com.wallosapp.android.data.AppSettings
 import com.wallosapp.android.data.Category
 import com.wallosapp.android.data.Folder
 import com.wallosapp.android.data.Subscription
 import com.wallosapp.android.data.SubscriptionDetails
-import com.wallosapp.android.scheduleReminders
 import com.wallosapp.core.BACKUP_MAX_BYTES
 import com.wallosapp.core.BackupException
-import com.wallosapp.core.Budget
 import com.wallosapp.core.BulkAction
 import com.wallosapp.core.Display
 import com.wallosapp.core.ImportResult
@@ -73,11 +70,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun <T> kotlinx.coroutines.flow.Flow<T>.state(initial: T): StateFlow<T> =
         stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), initial)
 
-    /** 应用回到前台时刷新当天日期与费用记录。 */
+    /** 应用回到前台时刷新当天日期。 */
     fun refresh() = launch {
         currentDay.value = LocalDate.now()
-        store.rollForward()
-        app.recordCost()
+        store.disableAutomaticRenewals()
     }
 
     fun setUp(currencyCode: String) = launch {
@@ -89,7 +85,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.async {
             attempt(shown = false) {
                 store.save(themed(subscription), categoryIds)
-                store.rollForward()
                 pruneImages()
             }
         }.await()
@@ -98,6 +93,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         store.bulk(ids, action)
         if (action == BulkAction.Delete) pruneImages()
     }
+
+    fun unsubscribe(id: Long) = change { store.unsubscribe(id) }
+    fun restart(id: Long) = change { store.restart(id) }
 
     fun delete(id: Long) = change {
         store.delete(id)
@@ -205,7 +203,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     bytes.toString(Charsets.UTF_8.name())
                 }
             }
-            val result = app.backup.import(text).also { store.rollForward() }
+            val result = app.backup.import(text)
             DataNotice.Imported(result)
         } catch (error: BackupException) {
             DataNotice.Failed(error.message)
@@ -219,26 +217,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val openRequest = MutableStateFlow<Long?>(null)
     val subscriptionToOpen = openRequest.asStateFlow()
 
-    fun checkReminders() = launch {
-        val current = app.settings.settings.first()
-        if (current.isSetUp) scheduleReminders(app, current, ExistingWorkPolicy.REPLACE)
-    }
-
     fun requestOpen(id: Long) { openRequest.value = id }
     fun openHandled() { openRequest.value = null }
 
     fun setTheme(mode: String, accent: String) = launch { app.settings.setTheme(mode, accent) }
 
-    fun setReminders(days: Int, minute: Int) = launch {
-        app.settings.setReminders(days, minute)
-        scheduleReminders(app, app.settings.settings.first(), ExistingWorkPolicy.REPLACE)
-    }
-
     fun dismissNotice() { notice.value = null }
     fun clone(id: Long) = change { store.clone(id) }
     fun saveCategory(category: Category) = change { store.saveCategory(category) }
+    suspend fun createCategory(name: String): Boolean = kept {
+        store.saveCategory(Category(name = name.trim(), sortOrder = 0))
+    }
     fun deleteCategory(category: Category) = change { store.deleteCategory(category) }
-    fun setBudget(budget: Budget) = launch { app.settings.setBudget(budget) }
     fun setSort(order: String) = launch { app.settings.setSort(order) }
     fun setGridView(grid: Boolean) = launch { app.settings.setGridView(grid) }
 
@@ -248,8 +238,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setUpcoming(limit: Int) = launch { app.settings.setUpcoming(limit) }
-    fun setPaid(id: Long, paid: Boolean) = change { store.setPaid(id, paid) }
-    fun renew(id: Long) = change { store.renew(id) }
+    private val pendingRenewal = MutableStateFlow<Long?>(null)
+    val renewal = pendingRenewal.asStateFlow()
+    fun renew(id: Long) { pendingRenewal.value = id }
+    fun dismissRenewal() { pendingRenewal.value = null }
+
+    fun confirmRenewal(subscription: Subscription, periods: Int, date: LocalDate) {
+        if (pendingRenewal.compareAndSet(subscription.id, null)) {
+            change { store.renew(subscription.id, periods, date) }
+        }
+    }
 
     init {
         launch { app.themeStoredLogos() }

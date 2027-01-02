@@ -81,19 +81,15 @@ fun SubscriptionsScreen(
     settings: AppSettings,
     bottomBar: @Composable () -> Unit,
     onOpen: (Long) -> Unit,
-    onAdd: () -> Unit,
     onEdit: (Long) -> Unit,
 ) {
-    val everything by viewModel.subscriptions.collectAsStateWithLifecycle()
-    val hideDisabled = Display.HIDE_DISABLED in settings.display
-    // What this page lists.
-    val subscriptions = if (hideDisabled) everything?.filterNot { it.subscription.inactive } else everything
+    val subscriptions by viewModel.subscriptions.collectAsStateWithLifecycle()
+    val hideDisabled = false
     val currencies by viewModel.currencies.collectAsStateWithLifecycle()
     val today by viewModel.today.collectAsStateWithLifecycle()
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
-    val total = subscriptions.orEmpty().filterNot { it.subscription.inactive }.sumOf { it.monthlyInMainCurrency ?: 0.0 }
     val main = currencies.firstOrNull { it.code == settings.mainCurrencyCode }
-    val order = SortOrder.entries.firstOrNull { it.name == settings.sort } ?: SortOrder.NEXT_PAYMENT
+    val order = SortOrder.entries.take(4).firstOrNull { it.name == settings.sort } ?: SortOrder.NEXT_PAYMENT
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var sorting by rememberSaveable { mutableStateOf(false) }
@@ -130,6 +126,7 @@ fun SubscriptionsScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             if (picked.isNotEmpty()) {
@@ -168,30 +165,33 @@ fun SubscriptionsScreen(
             )
         },
         bottomBar = bottomBar,
-        floatingActionButton = {
-            if (picked.isEmpty()) AddButton(onClick = onAdd) {
-                Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.add_subscription))
-            }
-        },
     ) { padding ->
         val list = matching
+        val totals = remember(list, today) { com.wallosapp.core.startTotals(list.orEmpty().map { it.statItem() }, today) }
         Box(Modifier.fillMaxSize().padding(padding)) {
         // Scrolls away with the list; the search field stays put above it.
-        val monthly = stringResource(R.string.monthly_total, formatMoney(total, main))
         val header: @Composable () -> Unit = {
             Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(monthly, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
+                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Fee("本月费用", formatMoney(totals.monthly, main), Modifier.weight(1f))
+                    androidx.compose.material3.VerticalDivider(color = pageInk.copy(alpha = .14f))
+                    Fee("本年费用", formatMoney(totals.yearly, main), Modifier.weight(1f))
+                }
                 FolderCards(folders, subscriptions.orEmpty(), main, filters.folders) { id ->
                     filters = filters.copy(folders = if (id in filters.folders) filters.folders - id else filters.folders + id)
                 }
             }
         }
         // The same, where there is no list for it to be part of.
-        val aside = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        val aside = Modifier.padding(horizontal = pageInset, vertical = 8.dp)
         Column(Modifier.fillMaxSize()) {
         if (searching) {
             val focus = remember { FocusRequester() }
-            Field(query, { query = it }, R.string.search, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus))
+            Field(query, { query = it }, R.string.search, Modifier.fillMaxWidth().padding(horizontal = pageInset, vertical = 8.dp).focusRequester(focus))
             LaunchedEffect(Unit) { focus.requestFocus() }
         }
         when {
@@ -202,7 +202,7 @@ fun SubscriptionsScreen(
             list.isEmpty() && (query.isNotBlank() || !filters.isEmpty) -> Column(aside) {
                 header()
                 Text(stringResource(R.string.no_matches))
-                if (!filters.isEmpty) TextButton(onClick = { filters = Filters() }) { Text(stringResource(R.string.clear_filters)) }
+                if (!filters.isEmpty) androidx.compose.material3.FilledTonalButton(onClick = { filters = Filters() }) { Text(stringResource(R.string.clear_filters)) }
             }
             list.isEmpty() -> {
                 Box(aside) { header() }
@@ -211,7 +211,7 @@ fun SubscriptionsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(stringResource(R.string.no_subscriptions), style = MaterialTheme.typography.headlineSmallEmphasized)
+                    Text(stringResource(R.string.no_subscriptions), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.no_subscriptions_body), textAlign = TextAlign.Center)
                 }
             }
@@ -239,15 +239,14 @@ private class ListView(val display: DisplaySettings, val main: Currency?)
 
 /** The colours of the web app's buttons. */
 private object SwipeColors {
-    val CLONE = Color(0xFF2DA7F3)
-    val DELETE = Color(0xFFF45A40)
-    val RENEW = Color(0xFF188823)
-    val PAID = Color(0xFF8E56D6)
-    val EDIT = Color(0xFFFFBF15)
+    val CLONE = Color(0xFF506B89)
+    val DELETE = Color(0xFFAE4148)
+    val RENEW = Color(0xFF305FA4)
+    val EDIT = Color(0xFF405D86)
 }
 
 /** Room for the button to scroll clear of the last row. */
-private val LIST_PADDING = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 112.dp)
+private val LIST_PADDING = PaddingValues(start = pageInset, top = 8.dp, end = pageInset, bottom = 16.dp)
 
 @Composable
 private fun SectionTitle(text: String) {
@@ -279,7 +278,6 @@ private fun SubscriptionList(
     val clone = stringResource(R.string.clone)
     val delete = stringResource(R.string.delete)
     val renew = stringResource(R.string.renew)
-    val paid = stringResource(R.string.paid)
     val edit = stringResource(R.string.edit)
 
     LazyColumn(
@@ -298,11 +296,8 @@ private fun SubscriptionList(
                 val actions = buildList {
                     add(SwipeAction(clone, R.drawable.ic_copy, SwipeColors.CLONE, Color.White) { viewModel.clone(id) })
                     add(SwipeAction(delete, R.drawable.ic_delete, SwipeColors.DELETE, Color.White) { deleting = id })
-                    if (!subscription.autoRenew && subscription.cycle.recurring) {
+                    if (!subscription.inactive && subscription.cycle.recurring) {
                         add(SwipeAction(renew, R.drawable.ic_renew, SwipeColors.RENEW, Color.White) { viewModel.renew(id) })
-                    }
-                    if (subscription.cycle.recurring && !subscription.inactive && !item.isPaid(today)) {
-                        add(SwipeAction(paid, R.drawable.ic_check, SwipeColors.PAID, Color.White) { viewModel.setPaid(id, true) })
                     }
                     add(SwipeAction(edit, R.drawable.ic_edit, SwipeColors.EDIT, Color.White) { onEdit(id) })
                 }
@@ -399,7 +394,7 @@ private fun SubscriptionGrid(
                 val actions = buildList {
                     add(CardAction(edit, R.drawable.ic_edit) { onEdit(id) })
                     add(CardAction(clone, R.drawable.ic_copy) { viewModel.clone(id) })
-                    if (!item.subscription.autoRenew && item.subscription.cycle.recurring) {
+                    if (!item.subscription.inactive && item.subscription.cycle.recurring) {
                         add(CardAction(renew, R.drawable.ic_renew) { viewModel.renew(id) })
                     }
                     add(CardAction(delete, R.drawable.ic_delete, destructive = true) { deleting = id })
@@ -447,7 +442,7 @@ private fun SubscriptionCard(
     val colors = MaterialTheme.colorScheme
     Card(
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = if (selected) colors.secondaryContainer else colors.surfaceContainer),
+        colors = CardDefaults.cardColors(containerColor = if (selected) colors.secondaryContainer else colors.surfaceContainerHigh),
         modifier = Modifier
             .alpha(if (subscription.inactive) 0.6f else 1f)
             .clip(MaterialTheme.shapes.large)
@@ -459,29 +454,24 @@ private fun SubscriptionCard(
             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                 // Room on the right for the menu button.
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(end = 30.dp)) {
-                    SubscriptionLogo(subscription, width = maxWidth, height = 60.dp)
+                    SubscriptionIcon(subscription, size = 30.dp)
                 }
                 Text(
                     subscription.name, Modifier.padding(top = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMediumEmphasized,
                 )
                 Text(
-                    price.text, maxLines = 1, style = MaterialTheme.typography.headlineSmallEmphasized,
+                    price.text, maxLines = 1, style = MaterialTheme.typography.titleMedium,
                     textDecoration = if (subscription.inactive) TextDecoration.LineThrough else null,
                 )
                 price.original?.let { Text("($it)", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        CardLine(
-                            if (subscription.autoRenew) R.drawable.ic_renew else R.drawable.ic_manual,
-                            stringResource(if (subscription.autoRenew) R.string.auto_renew else R.string.manual_renewal),
-                            scheduleName(subscription.cycle, subscription.frequency),
-                        )
-                        val late = !subscription.inactive && subscription.cycle.recurring && !item.isPaid(today) &&
+                        val late = !subscription.inactive && subscription.cycle.recurring &&
                             subscription.nextPayment.isBefore(today)
                         CardLine(
-                            R.drawable.ic_calendar, null,
-                            if (item.isPaid(today)) stringResource(R.string.paid) else shortDate(subscription.nextPayment, today),
+                            if (subscription.inactive) R.drawable.ic_unsubscribed else R.drawable.ic_calendar, null,
+                            subscriptionStatus(item, today),
                             if (late) colors.error else colors.onSurfaceVariant,
                         )
                     }
@@ -508,7 +498,6 @@ private fun CardLine(icon: Int, description: String?, text: String, color: Color
 @Composable
 private fun subscriptionStatus(item: SubscriptionDetails, today: LocalDate): String = when {
     item.subscription.inactive -> stringResource(R.string.inactive)
-    item.isPaid(today) -> stringResource(R.string.paid)
     !item.subscription.cycle.recurring -> formatDate(item.subscription.nextPayment)
     else -> dueText(item.subscription.nextPayment, today)
 }
@@ -535,11 +524,11 @@ fun SubscriptionRow(
         onClick = onClick,
         onLongClick = onLongClick,
         shapes = segment(index, count),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         colors = if (selected || current) {
             ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
         } else {
-            segmentColors()
+            ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
         },
         modifier = Modifier
             .alpha(if (subscription.inactive) 0.6f else 1f)
@@ -547,14 +536,20 @@ fun SubscriptionRow(
             .semantics { this.selected = selected },
         leadingContent = {
             if (selected) {
-                Box(Modifier.size(44.dp), Alignment.Center) {
+                Box(Modifier.size(32.dp), Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_check), contentDescription = null)
                 }
             } else {
-                SubscriptionIcon(subscription)
+                SubscriptionIcon(subscription, size = 32.dp)
             }
         },
-        supportingContent = { Text("$status · ${scheduleName(subscription.cycle, subscription.frequency)}") },
+        supportingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (subscription.inactive) Icon(painterResource(R.drawable.ic_unsubscribed), null,
+                    Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                Text(status)
+            }
+        },
         trailingContent = {
             Column(horizontalAlignment = Alignment.End) {
                 Text(price.text, style = MaterialTheme.typography.titleMediumEmphasized)
@@ -563,5 +558,15 @@ fun SubscriptionRow(
         },
     ) {
         Text(subscription.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun Fee(label: String, amount: String, modifier: Modifier) {
+    Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(label, color = pageInk.copy(alpha = .78f), style = MaterialTheme.typography.bodyMedium)
+        Text(amount, color = pageInk, style = MaterialTheme.typography.titleMedium.copy(
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontFeatureSettings = "tnum",
+        ))
     }
 }

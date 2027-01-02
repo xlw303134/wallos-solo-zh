@@ -25,7 +25,9 @@ interface SubscriptionStore {
     suspend fun delete(id: Long)
     suspend fun clone(id: Long)
     suspend fun setPaid(id: Long, paid: Boolean)
-    suspend fun renew(id: Long)
+    suspend fun unsubscribe(id: Long)
+    suspend fun restart(id: Long)
+    suspend fun renew(id: Long, periods: Int, expected: LocalDate)
     suspend fun bulk(ids: Set<Long>, action: BulkAction)
 
     /** A new one when its id is 0. Order is kept for existing ones. */
@@ -36,7 +38,7 @@ interface SubscriptionStore {
     suspend fun orderFolders(folders: List<Folder>)
 
     /** Moves overdue automatic renewals to their next date. */
-    suspend fun rollForward()
+    suspend fun disableAutomaticRenewals()
 }
 
 class LocalSubscriptionStore(
@@ -51,6 +53,24 @@ class LocalSubscriptionStore(
     override val categories = dao.categories()
     override val usedCategoryIds = dao.usedCategoryIds()
     override val folders = dao.folders()
+
+    /** Remove only unmodified, unused categories seeded by older versions. */
+    suspend fun simplifySeededCategories() = database.withTransaction {
+        if (dao.currencyCount() == 0) return@withTransaction
+        val existing = dao.categories().first()
+        val legacy = Defaults.legacyCategories
+        existing.forEach { category ->
+            val originalIndex = legacy.indexOf(category.name)
+            if (originalIndex > 0 && category.id == originalIndex + 1L &&
+                category.sortOrder == originalIndex + 1 && dao.categoryUses(category.id) == 0) {
+                dao.delete(category)
+            }
+        }
+        val retained = dao.categories().first()
+        var order = retained.maxOfOrNull { it.sortOrder } ?: 0
+        Defaults.categories.drop(1).filterNot { name -> retained.any { it.name.equals(name, true) } }
+            .forEach { name -> dao.insert(Category(name = name, sortOrder = ++order)) }
+    }
 
     override suspend fun saveFolder(folder: Folder) = database.withTransaction {
         if (folder.id == 0L) {
@@ -81,14 +101,18 @@ class LocalSubscriptionStore(
         if (dao.costHistory().first().any { !it.date.isBefore(monday) }) return@withTransaction
         val subscriptions = dao.allDetails()
         if (subscriptions.isEmpty()) return@withTransaction
-        val yearly = subscriptions.filterNot { it.subscription.inactive }.sumOf { (it.monthlyInMainCurrency ?: 0.0) * 12 }
+        val yearly = com.wallosapp.core.startTotals(subscriptions.map { it.statItem() }, today).yearly
         dao.offer(CostRecord(today, yearly, mainCurrencyCode))
     }
 
     override suspend fun save(subscription: Subscription, categoryIds: Set<Long>): Long = database.withTransaction {
         val previous = if (subscription.id == 0L) null else dao.subscription(subscription.id)
-        // The anchor is only recalculated when the next payment date was changed.
-        val anchor = if (previous?.nextPayment == subscription.nextPayment) {
+        // An explicit billing day can change even when both dates fall on February 28.
+        val explicit = subscription.anchorDate
+        val anchor = if (subscription.cycle == Cycle.MONTHS && subscription.frequency == 1 &&
+            explicit != null && BillingSchedule.anchorDay(explicit, subscription.nextPayment) == explicit.dayOfMonth) {
+            explicit
+        } else if (previous?.nextPayment == subscription.nextPayment) {
             previous.anchorDate
         } else {
             BillingSchedule.anchorDate(subscription.startDate, subscription.nextPayment, subscription.cycle, subscription.frequency)
@@ -96,7 +120,7 @@ class LocalSubscriptionStore(
         val row = subscription.copy(
             anchorDate = anchor,
             frequency = if (subscription.cycle == Cycle.ONE_TIME) 1 else subscription.frequency,
-            autoRenew = subscription.autoRenew && subscription.cycle.recurring,
+            autoRenew = false,
         )
         val id = if (previous == null) dao.insert(row.copy(id = 0)) else row.id.also { dao.update(row) }
         dao.clearCategories(id)
@@ -165,20 +189,32 @@ class LocalSubscriptionStore(
         dao.update(subscription.copy(paidAt = if (paid) today() else null))
     }
 
-    override suspend fun renew(id: Long) {
-        val subscription = dao.subscription(id)?.takeIf { !it.autoRenew } ?: return
-        advance(subscription, renew = true)
+    override suspend fun unsubscribe(id: Long) = database.withTransaction {
+        val sub = dao.subscription(id) ?: return@withTransaction
+        if (sub.cycle.recurring && !sub.inactive) {
+            dao.update(sub.copy(inactive = true, autoRenew = false, cancellationDate = null))
+        }
     }
 
-    override suspend fun rollForward() = database.withTransaction {
-        val now = today()
-        dao.allSubscriptions()
-            .filter { it.autoRenew && !it.inactive && it.nextPayment.isBefore(now) }
-            .forEach { advance(it, renew = false) }
+    override suspend fun restart(id: Long) = database.withTransaction {
+        val sub = dao.subscription(id) ?: return@withTransaction
+        if (!sub.inactive || !sub.cycle.recurring) return@withTransaction
+        val start = today()
+        dao.update(sub.copy(inactive = false, autoRenew = false, startDate = start,
+            nextPayment = start.plusMonths(1), anchorDate = start, paidAt = null,
+            cancellationDate = null, frequency = 1, cycle = Cycle.MONTHS))
+        Unit
     }
 
-    private suspend fun advance(subscription: Subscription, renew: Boolean) = with(subscription) {
-        val next = BillingSchedule.advance(nextPayment, frequency, cycle, today(), renew, anchorDate) ?: return@with
-        dao.update(copy(nextPayment = next, anchorDate = BillingSchedule.currentAnchor(anchorDate, nextPayment)))
+    override suspend fun renew(id: Long, periods: Int, expected: LocalDate) = database.withTransaction {
+        val sub = dao.subscription(id) ?: return@withTransaction
+        if (sub.inactive) return@withTransaction
+        val next = BillingSchedule.manualRenewal(sub.nextPayment, sub.frequency, sub.cycle, today(), periods, sub.anchorDate)
+            ?: return@withTransaction
+        if (next != expected) return@withTransaction
+        dao.update(sub.copy(nextPayment = next, anchorDate = BillingSchedule.currentAnchor(sub.anchorDate, sub.nextPayment)))
+        Unit
     }
+
+    override suspend fun disableAutomaticRenewals() = dao.disableAutomaticRenewals()
 }

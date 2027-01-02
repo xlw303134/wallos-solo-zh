@@ -40,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,10 +50,11 @@ import com.wallosapp.android.data.AppSettings
 @Composable
 fun SubPage(title: Int, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(
+        containerColor = pageBase, contentColor = pageInk,
         topBar = { TopAppBar(colors = barColors(), title = { Text(stringResource(title)) }, navigationIcon = { BackButton(onBack) }) },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = pageInset, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
@@ -76,58 +76,14 @@ fun DataScreen(viewModel: AppViewModel, onBack: () -> Unit) {
     SubPage(R.string.your_data, onBack) { DataSection(viewModel) }
 }
 
-/** The app itself: who made it, under which license, and where to report problems. */
 @Composable
-fun AboutScreen(onBack: () -> Unit, onGame: () -> Unit) {
-    // Taps on the version in quick succession.
-    var taps by remember { mutableIntStateOf(0) }
-    var lastTap by remember { mutableLongStateOf(0L) }
+fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
     SubPage(R.string.about, onBack) {
-        WallosLogo(56.dp)
         Panel {
-            // The version answers a tap like a button, but nothing hints at it beforehand.
-            Box(
-                Modifier.clickable {
-                    val now = SystemClock.elapsedRealtime()
-                    taps = if (now - lastTap < 1000) taps + 1 else 1
-                    lastTap = now
-                    if (taps == 5) {
-                        taps = 0
-                        onGame()
-                    }
-                },
-            ) { PanelRow(version, overline = stringResource(R.string.version)) }
+            PanelRow(version, overline = stringResource(R.string.version))
         }
-        val web = LocalUriHandler.current
-        Panel {
-            listOf(
-                R.string.project_page to "https://github.com/ellite/Wallos",
-                R.string.license to "https://www.gnu.org/licenses/gpl-3.0.en.html",
-                R.string.issues to "https://github.com/ellite/Wallos/issues",
-                R.string.author to "https://henrique.pt/",
-                R.string.credit_material to "https://fonts.google.com/icons",
-                R.string.credit_barlow to "https://github.com/jpt-type/Barlow",
-            ).forEach { (label, address) ->
-                PanelRow(stringResource(label), R.drawable.ic_open) { runCatching { web.openUri(address) } }
-            }
-        }
-        // Placeholder until the store page exists; the application ID is still undecided.
-        Panel {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.rate_prompt), style = MaterialTheme.typography.bodyLarge)
-                ConfirmButton(R.string.rate_button) {
-                    runCatching { web.openUri("https://play.google.com/store/apps/details?id=${context.packageName}") }
-                }
-            }
-        }
-        Text(
-            stringResource(R.string.disclaimer),
-            Modifier.padding(horizontal = 8.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
 }

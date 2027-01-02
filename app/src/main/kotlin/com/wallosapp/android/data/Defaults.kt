@@ -43,7 +43,8 @@ object Defaults {
         Triple("TWD", "New Taiwan Dollar", "NT\$"),
     )
 
-    val categories = listOf(
+    val categories = listOf("No category", "AI", "代理")
+    val legacyCategories = listOf(
         "No category",
         "Entertainment",
         "Music",

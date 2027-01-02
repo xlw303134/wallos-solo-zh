@@ -2,6 +2,8 @@
 
 package com.wallosapp.android.ui
 
+import androidx.compose.ui.unit.sp
+
 import com.wallosapp.core.readableOn
 import com.wallosapp.core.mixColors
 import com.wallosapp.core.contrast
@@ -40,9 +42,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -67,8 +66,8 @@ enum class Accent(
 ) {
     // Where the web colour is too pale for text on white, a darker tone of it is primary.
     BLUE(
-        R.string.color_blue, Color(0xFF3D5AFE), Color(0xFFA5B4FC),
-        Tones(0xFF3D5AFE, 0xFFFFFFFF, 0xFFEDEDEB, 0xFF191919), Tones(0xFF9DB0FF, 0xFF111420, 0xFF2A2A2A, 0xFFF2F2F0),
+        R.string.color_blue, Color(0xFF305FA4), Color(0xFF97B6DD),
+        Tones(0xFF305FA4, 0xFFFFFFFF, 0xFFE6EFFB, 0xFF203F6B), Tones(0xFF9DB0FF, 0xFF111420, 0xFF2A2A2A, 0xFFF2F2F0),
     ),
     GREEN(
         R.string.color_green, Color(0xFF6B8E23), Color(0xFF9ACD32),
@@ -98,17 +97,17 @@ enum class Accent(
 
 /** The web page's surfaces with one colour of accent on them. */
 private fun tinted(isDark: Boolean, primary: Color, onPrimary: Color, container: Color, onContainer: Color, inverse: Color) =
-    (if (isDark) webDark else webLight).copy(
+    (if (isDark) appDark else appLight).copy(
         primary = primary, onPrimary = onPrimary, primaryContainer = container, onPrimaryContainer = onContainer,
         // Secondary and tertiary stay neutral: accent colour belongs to content and the main button only.
-        secondary = if (isDark) Color(0xFFF2F2F0) else Color(0xFF191919),
+        secondary = if (isDark) Color(0xFFF2F2F0) else Color(0xFF202834),
         onSecondary = if (isDark) Color(0xFF141414) else Color.White,
-        secondaryContainer = if (isDark) Color(0xFF2A2A2A) else Color(0xFFEDEDEB),
-        onSecondaryContainer = if (isDark) Color(0xFFF2F2F0) else Color(0xFF191919),
-        tertiary = if (isDark) Color(0xFFF2F2F0) else Color(0xFF191919),
+        secondaryContainer = container,
+        onSecondaryContainer = onContainer,
+        tertiary = if (isDark) Color(0xFFF2F2F0) else Color(0xFF202834),
         onTertiary = if (isDark) Color(0xFF141414) else Color.White,
-        tertiaryContainer = if (isDark) Color(0xFF2A2A2A) else Color(0xFFEDEDEB),
-        onTertiaryContainer = if (isDark) Color(0xFFF2F2F0) else Color(0xFF191919),
+        tertiaryContainer = if (isDark) Color(0xFF2A2A2A) else Color(0xFFEDF2F8),
+        onTertiaryContainer = if (isDark) Color(0xFFF2F2F0) else Color(0xFF202834),
         surfaceTint = Color.Transparent,
         inversePrimary = inverse,
     )
@@ -127,7 +126,7 @@ private fun CustomColors.scheme(isDark: Boolean): ColorScheme {
     )
 }
 
-fun themeModeOf(name: String?): ThemeMode = ThemeMode.entries.firstOrNull { it.name == name } ?: ThemeMode.AUTO
+fun themeModeOf(name: String?): ThemeMode = ThemeMode.entries.firstOrNull { it.name == name } ?: ThemeMode.LIGHT
 
 /** Stored when the phone's own colours are chosen. */
 const val SYSTEM_ACCENT = "SYSTEM"
@@ -140,17 +139,17 @@ fun accentOf(name: String?): Accent? =
  * A plain page with filled surfaces on it, and no outlines or shadows: the fill
  * alone sets a card off. Sheets share the page's tone so rows show on them too.
  */
-private val webLight = lightColorScheme(
-    background = Color(0xFFF6F6F4), onBackground = Color(0xFF191919),
-    surface = Color.White, onSurface = Color(0xFF191919),
-    surfaceVariant = Color(0xFFEDEDEB), onSurfaceVariant = Color(0xFF6C6C6E),
-    surfaceContainerLowest = Color(0xFFF6F6F4), surfaceContainerLow = Color.White, surfaceContainer = Color.White,
-    surfaceContainerHigh = Color(0xFFEDEDEB), surfaceContainerHighest = Color(0xFFDEDEDB),
-    outline = Color(0xFF6C6C6E), outlineVariant = Color(0xFFE5E5E2),
-    error = Color(0xFFC92A48),
+private val appLight = lightColorScheme(
+    background = Color(0xFFF5F7FA), onBackground = Color(0xFF202834),
+    surface = Color.White, onSurface = Color(0xFF202834),
+    surfaceVariant = Color(0xFFEDF2F8), onSurfaceVariant = Color(0xFF596679),
+    surfaceContainerLowest = Color(0xFFF5F7FA), surfaceContainerLow = Color.White, surfaceContainer = Color.White,
+    surfaceContainerHigh = Color(0xFFEDF2F8), surfaceContainerHighest = Color(0xFFDCE5EF),
+    outline = Color(0xFF596679), outlineVariant = Color(0xFFE2E7EE),
+    error = Color(0xFFAE4148),
 )
 
-private val webDark = darkColorScheme(
+private val appDark = darkColorScheme(
     background = Color(0xFF141414), onBackground = Color(0xFFF2F2F0),
     surface = Color(0xFF1E1E1E), onSurface = Color(0xFFF2F2F0),
     surfaceVariant = Color(0xFF2A2A2A), onSurfaceVariant = Color(0xFFA1A1A0),
@@ -164,35 +163,21 @@ private val webDark = darkColorScheme(
 private fun wallosShapes() = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(16.dp),
-)
-
-/** The web app's typeface. */
-private val barlow = FontFamily(
-    Font(R.font.barlow_regular, FontWeight.Normal),
-    Font(R.font.barlow_medium, FontWeight.Medium),
-    Font(R.font.barlow_semibold, FontWeight.SemiBold),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(26.dp),
 )
 
 private fun wallosTypography(): Typography {
     val base = Typography()
-    fun TextStyle.brand() = copy(fontFamily = barlow)
-    fun TextStyle.strong() = brand().copy(fontWeight = FontWeight.SemiBold)
+    val heading = base.titleMedium.copy(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
+    val label = base.titleSmall.copy(fontSize = 15.sp, lineHeight = 22.sp)
     return base.copy(
-        displayLarge = base.displayLarge.brand(), displayMedium = base.displayMedium.brand(), displaySmall = base.displaySmall.brand(),
-        headlineLarge = base.headlineLarge.brand(), headlineMedium = base.headlineMedium.brand(), headlineSmall = base.headlineSmall.brand(),
-        titleLarge = base.titleLarge.brand(), titleMedium = base.titleMedium.brand(), titleSmall = base.titleSmall.brand(),
-        bodyLarge = base.bodyLarge.brand(), bodyMedium = base.bodyMedium.brand(), bodySmall = base.bodySmall.brand(),
-        labelLarge = base.labelLarge.brand(), labelMedium = base.labelMedium.brand(), labelSmall = base.labelSmall.brand(),
-        displayLargeEmphasized = base.displayLargeEmphasized.brand(), displayMediumEmphasized = base.displayMediumEmphasized.brand(),
-        displaySmallEmphasized = base.displaySmallEmphasized.brand(), headlineLargeEmphasized = base.headlineLargeEmphasized.strong(),
-        headlineMediumEmphasized = base.headlineMediumEmphasized.strong(), headlineSmallEmphasized = base.headlineSmallEmphasized.strong(),
-        titleLargeEmphasized = base.titleLargeEmphasized.strong(), titleMediumEmphasized = base.titleMediumEmphasized.strong(),
-        titleSmallEmphasized = base.titleSmallEmphasized.strong(), bodyLargeEmphasized = base.bodyLargeEmphasized.brand(),
-        bodyMediumEmphasized = base.bodyMediumEmphasized.brand(), bodySmallEmphasized = base.bodySmallEmphasized.brand(),
-        labelLargeEmphasized = base.labelLargeEmphasized.brand(), labelMediumEmphasized = base.labelMediumEmphasized.brand(),
-        labelSmallEmphasized = base.labelSmallEmphasized.brand(),
+        displayLarge = heading, displayMedium = heading, displaySmall = heading,
+        displayLargeEmphasized = heading, displayMediumEmphasized = heading, displaySmallEmphasized = heading,
+        headlineLarge = heading, headlineMedium = heading, headlineSmall = heading,
+        headlineLargeEmphasized = heading, headlineMediumEmphasized = heading, headlineSmallEmphasized = heading,
+        titleLarge = heading, titleLargeEmphasized = heading, titleMedium = label, titleMediumEmphasized = label,
+        bodyLarge = base.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp),
     )
 }
 
@@ -219,19 +204,21 @@ fun WallosTheme(mode: ThemeMode, accent: Accent?, custom: CustomColors? = null, 
         ThemeMode.AUTO -> isSystemInDarkTheme()
     }
     val dynamic = custom == null && accent == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val colors = colorsFor(LocalContext.current, accent, dark, custom)
+    val context = LocalContext.current
+    val colors = androidx.compose.runtime.remember(context, accent, dark, custom, androidx.compose.ui.platform.LocalConfiguration.current) {
+        colorsFor(context, accent, dark, custom)
+    }
     val logo = when {
         custom != null -> rgbColor(custom.main) to rgbColor(custom.accent)
         dynamic -> colors.primary to colors.inversePrimary
         else -> (accent ?: Accent.BLUE).let { it.main to it.soft }
     }
 
-    // Status and navigation bar icons follow the app's theme, not only the phone's.
+    // The active page controls status bar contrast.
     val view = LocalView.current
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
         WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
         }
     }
@@ -239,9 +226,9 @@ fun WallosTheme(mode: ThemeMode, accent: Accent?, custom: CustomColors? = null, 
     CompositionLocalProvider(LocalLogoColors provides logo) {
         MaterialExpressiveTheme(
             colorScheme = colors,
-            typography = wallosTypography(),
-            shapes = wallosShapes(),
-            motionScheme = MotionScheme.expressive(),
+            typography = androidx.compose.runtime.remember { wallosTypography() },
+            shapes = androidx.compose.runtime.remember { wallosShapes() },
+            motionScheme = MotionScheme.standard(),
             content = content,
         )
     }
@@ -262,3 +249,10 @@ fun WallosLogo(height: Dp, modifier: Modifier = Modifier) {
         }
     }
 }
+
+
+internal val pageBase: Color
+    @Composable get() = MaterialTheme.colorScheme.background
+internal val pageInk: Color
+    @Composable get() = MaterialTheme.colorScheme.onBackground
+internal val pageInset = 10.dp

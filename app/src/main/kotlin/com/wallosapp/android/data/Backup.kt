@@ -45,7 +45,7 @@ class BackupService(
                     BackupSubscription(
                         id = id, name = name, price = price, currencyId = currencyId, cycle = cycle.id, frequency = frequency,
                         nextPayment = nextPayment.toString(), anchorDate = anchorDate?.toString(), startDate = startDate?.toString(),
-                        cancellationDate = cancellationDate?.toString(), paidAt = paidAt?.toString(), autoRenew = autoRenew,
+                        cancellationDate = cancellationDate?.toString(), paidAt = paidAt?.toString(), autoRenew = false,
                         inactive = inactive, notify = notify, notifyDaysBefore = notifyDaysBefore, notes = notes, url = url,
                         folderId = folderId,
                         categoryIds = item.categories.map { it.id },
@@ -121,7 +121,7 @@ class BackupService(
                     name = name, price = price, currencyId = currencyId, cycle = Cycle.fromId(cycle)!!, frequency = frequency,
                     nextPayment = LocalDate.parse(nextPayment), anchorDate = anchorDate?.let(LocalDate::parse),
                     startDate = startDate?.let(LocalDate::parse), cancellationDate = cancellationDate?.let(LocalDate::parse),
-                    paidAt = paidAt?.let(LocalDate::parse), autoRenew = autoRenew, inactive = inactive, notify = notify,
+                    paidAt = paidAt?.let(LocalDate::parse), autoRenew = false, inactive = inactive, notify = notify,
                     notifyDaysBefore = notifyDaysBefore, notes = notes, url = url,
                     logo = logo, logoVariant = logoVariant, logoTextColor = logoTextColor, folderId = folderId,
                 ),

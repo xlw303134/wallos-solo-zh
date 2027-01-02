@@ -18,6 +18,9 @@ interface WallosDao {
     @Query("SELECT * FROM subscriptions ORDER BY inactive, nextPayment, name COLLATE NOCASE")
     fun subscriptions(): Flow<List<SubscriptionDetails>>
 
+    @Query("UPDATE subscriptions SET autoRenew = 0 WHERE autoRenew = 1")
+    suspend fun disableAutomaticRenewals()
+
     @Query("SELECT * FROM subscriptions")
     suspend fun allSubscriptions(): List<Subscription>
 

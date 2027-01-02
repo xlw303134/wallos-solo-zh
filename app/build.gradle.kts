@@ -17,8 +17,8 @@ android {
         applicationId = "com.wallosapp.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0-solo-zh"
+        versionCode = 15
+        versionName = "1.2.11-solo-zh"
     }
 
     // Release signing. Without a key the release build is left unsigned.
@@ -45,6 +45,7 @@ android {
     }
 
     buildTypes {
+        debug { applicationIdSuffix = ".previewfix" }
         release {
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
@@ -58,6 +59,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions { unitTests.isIncludeAndroidResources = true }
+
     buildFeatures {
         compose = true
     }
@@ -68,6 +71,8 @@ ksp {
 }
 
 dependencies {
+    testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.16.1")
     implementation(project(":core"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -88,3 +93,6 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.androidx.browser)
 }
+
+// Each native graphics configuration runs in its own Robolectric process.
+tasks.withType<Test>().configureEach { forkEvery = 1 }

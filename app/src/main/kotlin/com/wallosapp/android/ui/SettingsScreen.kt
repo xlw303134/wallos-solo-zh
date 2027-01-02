@@ -11,10 +11,6 @@ import com.wallosapp.android.R
 import com.wallosapp.android.data.AppSettings
 
 enum class SettingsPage(val route: String, val title: Int, val icon: Int) {
-    BUDGET("budget", R.string.budget, R.drawable.ic_budget),
-    CATEGORIES("categories", R.string.categories, R.drawable.ic_category),
-    FOLDERS("folders", R.string.folders, R.drawable.ic_folder),
-    NOTIFICATIONS("notifications", R.string.notifications, R.drawable.ic_notifications),
     THEME("theme", R.string.theme, R.drawable.ic_theme),
     DISPLAY("display", R.string.display, R.drawable.ic_display),
     DATA("data", R.string.your_data, R.drawable.ic_download),
@@ -30,11 +26,17 @@ fun SettingsScreen(
     bottomBar: @Composable () -> Unit,
     onOpen: (SettingsPage) -> Unit,
 ) {
-    TabPage(bottomBar) {
+    TabPage(bottomBar, title = R.string.tab_settings) {
         val open = LocalCurrentSettingsPage.current
-        Panel {
-            SettingsPage.entries.forEach { page ->
-                PanelRow(stringResource(page.title), page.icon, selected = open == page.route) { onOpen(page) }
+        val groups = listOf(
+            listOf(SettingsPage.THEME, SettingsPage.DISPLAY),
+            listOf(SettingsPage.DATA, SettingsPage.ABOUT),
+        )
+        groups.forEach { group ->
+            Panel {
+                group.forEach { page ->
+                    PanelRow(stringResource(page.title), page.icon, selected = open == page.route) { onOpen(page) }
+                }
             }
         }
     }

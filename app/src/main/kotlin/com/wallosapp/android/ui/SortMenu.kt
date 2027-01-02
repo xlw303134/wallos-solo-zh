@@ -36,7 +36,6 @@ enum class SortOrder(val label: Int) {
     CATEGORY(R.string.sort_category),
     STATE(R.string.state),
     ALPHANUMERIC(R.string.sort_alphanumeric),
-    RENEWAL_TYPE(R.string.sort_renewal_type),
 }
 
 /** A run of the sorted list under one title; the title is null where there is none. */
@@ -64,7 +63,6 @@ fun sections(
         SortOrder.NEWEST -> compareByDescending { it.subscription.id }
         // Dearest first, compared in one currency.
         SortOrder.PRICE -> compareByDescending { toMainCurrency(it.subscription.price, it.currency.rate) ?: it.subscription.price }
-        SortOrder.RENEWAL_TYPE -> compareBy { it.subscription.autoRenew }
         else -> null
     }
     // Inactive ones go to the end of their group when asked to, and otherwise only break ties.
@@ -78,7 +76,7 @@ fun sections(
 
     val (recurring, lifetime) = items.sortedWith(comparator).partition { it.subscription.cycle.recurring }
     fun title(item: SubscriptionDetails) = when (order) {
-        SortOrder.CATEGORY -> category(item)?.name ?: noCategory
+        SortOrder.CATEGORY -> category(item)?.name?.let(::categoryLabel) ?: noCategory
         else -> null
     }
 
@@ -102,7 +100,7 @@ fun sections(
 @Composable
 fun SortSheet(selected: SortOrder, hideDisabled: Boolean, onDismiss: () -> Unit, onSelect: (SortOrder) -> Unit) {
     // With the disabled ones hidden there is nothing to sort by state.
-    val orders = SortOrder.entries.filterNot { hideDisabled && it == SortOrder.STATE }
+    val orders = SortOrder.entries.take(4)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),

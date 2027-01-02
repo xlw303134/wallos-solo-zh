@@ -13,6 +13,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -40,7 +50,7 @@ fun SubscriptionDetails.filterItem(today: LocalDate, noCategory: Long) = with(su
         folderId = folderId,
         inactive = inactive,
         cycle = cycle,
-        autoRenew = autoRenew,
+        autoRenew = false,
         notify = notify,
         hasCancellationDate = cancellationDate != null,
         paid = isPaid(today),
@@ -53,7 +63,7 @@ val FiltersSaver = listSaver<Filters, String>(
         with(filters) {
             listOf(
                 categories.joinToString(","), folders.joinToString(","),
-                inactive?.toString().orEmpty(), renewal?.name.orEmpty(),
+                inactive?.toString().orEmpty(), "",
                 notices.joinToString(",") { it.name }, paid?.toString().orEmpty(),
             )
         }
@@ -62,7 +72,7 @@ val FiltersSaver = listSaver<Filters, String>(
         fun ids(text: String) = text.split(",").mapNotNull { it.toLongOrNull() }.toSet()
         Filters(
             ids(saved[0]), ids(saved[1]), saved[2].toBooleanStrictOrNull(),
-            Renewal.entries.firstOrNull { it.name == saved[3] },
+            null,
             Notice.entries.filter { it.name in saved[4].split(",") }.toSet(),
             saved[5].toBooleanStrictOrNull(),
         )
@@ -82,14 +92,13 @@ fun FilterSheet(
     filters: Filters,
     onChange: (Filters) -> Unit,
     onClose: () -> Unit,
-    /** 统计页只按分类筛选。 */
-    forStatistics: Boolean = false,
     hideDisabled: Boolean = false,
 ) {
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
-    val items = subscriptions.map { it.filterItem(today, categories.firstOrNull()?.id ?: 0) }
-    val usedCategories = items.flatMap { it.categoryIds }.toSet()
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -102,37 +111,58 @@ fun FilterSheet(
                     Text(stringResource(R.string.clear_filters))
                 }
             }
-            Section(R.string.category, categories.filter { it.id in usedCategories }.map {
-                Option(it.name, it.id in filters.categories, filters.copy(categories = filters.categories.toggle(it.id)))
-            }, onChange)
-            Section(R.string.folder, folders.takeUnless { forStatistics }.orEmpty().map {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.category), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { name = ""; creating = true }) {
+                    Icon(painterResource(R.drawable.ic_add), null, Modifier.size(18.dp))
+                    Text("新建分类")
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    selectedLabelColor = MaterialTheme.colorScheme.onSurface)
+                FilterChip(selected = filters.categories.isEmpty(), onClick = { onChange(filters.copy(categories = emptySet())) },
+                    label = { Text("全部") }, colors = colors)
+                categories.forEach { category ->
+                    FilterChip(selected = category.id in filters.categories,
+                        onClick = { onChange(filters.copy(categories = filters.categories.toggle(category.id))) },
+                        label = { Text(categoryLabel(category.name)) }, colors = colors)
+                }
+            }
+            Section(R.string.folder, folders.map {
                 Option(it.name, it.id in filters.folders, filters.copy(folders = filters.folders.toggle(it.id)))
             }, onChange)
-            if (forStatistics) return@Column
             if (!hideDisabled) {
                 Section(R.string.state, listOf(false to R.string.enabled, true to R.string.disabled).map { (value, label) ->
                     Option(stringResource(label), filters.inactive == value, filters.copy(inactive = value.takeIf { filters.inactive != it }))
                 }, onChange)
             }
-            Section(R.string.sort_renewal_type, listOf(
-                Renewal.AUTOMATIC to R.string.renewal_automatic,
-                Renewal.MANUAL to R.string.renewal_manual,
-                Renewal.ONE_TIME to R.string.renewal_one_time,
-            ).map { (value, label) ->
-                Option(stringResource(label), filters.renewal == value, filters.copy(renewal = value.takeIf { filters.renewal != it }))
-            }, onChange)
-            Section(R.string.notifications, listOf(
-                Notice.REMINDER to R.string.notice_reminder,
-                Notice.CANCELLATION to R.string.notice_cancellation,
-                Notice.NONE to R.string.none,
-            ).map { (value, label) ->
-                Option(stringResource(label), value in filters.notices, filters.copy(notices = filters.notices.toggle(value)))
-            }, onChange)
-            Section(R.string.payment_status, listOf(true to R.string.paid, false to R.string.unpaid).map { (value, label) ->
-                Option(stringResource(label), filters.paid == value, filters.copy(paid = value.takeIf { filters.paid != it }))
-            }, onChange)
         }
     }
+    if (creating) {
+        val duplicate = categories.any { categoryLabel(it.name).equals(name.trim(), ignoreCase = true) ||
+            it.name.equals(name.trim(), ignoreCase = true) } || name.trim() == "全部"
+        AlertDialog(
+            onDismissRequest = { creating = false },
+            title = { Text("新建分类") },
+            text = {
+                Column {
+                    Field(name, { name = it.take(40) }, R.string.name, Modifier.fillMaxWidth())
+                    if (duplicate) Text("分类已存在", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                ConfirmButton(R.string.ok, enabled = name.isNotBlank() && !duplicate) {
+                    val chosen = name.trim()
+                    creating = false
+                    scope.launch { viewModel.createCategory(chosen) }
+                }
+            },
+            dismissButton = { CancelButton { creating = false } }
+        )
+    }
+
 }
 
 @Composable

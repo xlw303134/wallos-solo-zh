@@ -29,35 +29,13 @@ fun DisplaySection(viewModel: AppViewModel, display: DisplaySettings) {
         row(Display.MONTHLY_PRICE, R.string.show_monthly_price)
     }
 
-    Heading(R.string.upcoming_to_show)
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        UPCOMING_LIMITS.forEachIndexed { index, limit ->
-            SegmentedButton(
-                selected = display.upcoming == limit,
-                onClick = { viewModel.setUpcoming(limit) },
-                modifier = Modifier.height(CHOICE_HEIGHT),
-                shape = SegmentedButtonDefaults.itemShape(index, UPCOMING_LIMITS.size),
-            ) { Text(limit.toString()) }
-        }
-    }
-    Panel {
-        row(Display.PROGRESS, R.string.show_progress)
-        row(Display.WEEK_STARTS_SUNDAY, R.string.week_starts_sunday)
-    }
+    Panel { row(Display.PROGRESS, R.string.show_progress) }
 
     Heading(R.string.disabled_subscriptions)
     Panel {
         row(Display.DISABLED_TO_BOTTOM, R.string.disabled_to_bottom)
-        row(Display.HIDE_DISABLED, R.string.hide_disabled)
     }
 
-    Heading(R.string.logos)
-    Panel { row(Display.REMOVE_BACKGROUND, R.string.remove_background) }
-    Text(
-        stringResource(R.string.remove_background_info),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 @Composable

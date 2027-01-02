@@ -2,6 +2,9 @@
 
 package com.wallosapp.android.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,7 +47,6 @@ import com.wallosapp.android.data.Subscription
 import com.wallosapp.android.data.SubscriptionDetails
 import com.wallosapp.core.BillingSchedule
 import com.wallosapp.core.Cycle
-import com.wallosapp.core.MAX_FREQUENCY
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -58,9 +59,10 @@ fun EditScreen(viewModel: AppViewModel, id: Long, mainCurrencyCode: String, onDo
     val main = currencies.firstOrNull { it.code == mainCurrencyCode }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface, contentColor = pageInk,
         topBar = {
             TopAppBar(
-                colors = barColors(),
+                colors = barColors(MaterialTheme.colorScheme.surface),
                 title = { Text(stringResource(if (id == 0L) R.string.add_subscription else R.string.edit_subscription)) },
                 navigationIcon = { BackButton(onDone) },
             )
@@ -86,167 +88,98 @@ private fun Form(
     modifier: Modifier,
     onDone: () -> Unit,
 ) {
-    val currencies by viewModel.currencies.collectAsStateWithLifecycle()
-    val categories by viewModel.categories.collectAsStateWithLifecycle()
-    val folders by viewModel.folders.collectAsStateWithLifecycle()
-    val subscriptions by viewModel.subscriptions.collectAsStateWithLifecycle()
     val old = existing?.subscription
 
     var name by rememberSaveable { mutableStateOf(old?.name.orEmpty()) }
     var price by rememberSaveable { mutableStateOf(old?.price?.let { it.toBigDecimal().stripTrailingZeros().toPlainString() }.orEmpty()) }
-    var currencyId by rememberSaveable { mutableLongStateOf(old?.currencyId ?: mainCurrencyId) }
-    var frequency by rememberSaveable { mutableStateOf((old?.frequency ?: 1).toString()) }
-    var cycle by rememberSaveable { mutableStateOf(old?.cycle ?: Cycle.MONTHS) }
-    var next by rememberSaveable { mutableStateOf((old?.nextPayment ?: LocalDate.now()).toString()) }
-    var start by rememberSaveable { mutableStateOf(old?.startDate?.toString()) }
-    var autoRenew by rememberSaveable { mutableStateOf(old?.autoRenew ?: true) }
-    var inactive by rememberSaveable { mutableStateOf(old?.inactive ?: false) }
-    var categoryIds by rememberSaveable { mutableStateOf(existing?.categories?.map { it.id }.orEmpty().toLongArray()) }
-    var url by rememberSaveable { mutableStateOf(old?.url.orEmpty()) }
+    val currencyId = old?.currencyId ?: mainCurrencyId
+    val cycle = old?.cycle ?: Cycle.MONTHS
+    val frequency = old?.frequency ?: 1
+    val today = LocalDate.now()
+    var next by rememberSaveable { mutableStateOf((old?.nextPayment ?: today.plusMonths(1)).toString()) }
+    var start by rememberSaveable { mutableStateOf(if (old == null) today.toString() else old.startDate?.toString()) }
+    fun updateEnd() {
+        val base = start?.let(LocalDate::parse) ?: today
+        next = BillingSchedule.shift(base, 1, cycle, frequency, base).toString()
+    }
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
+    var selectedCategory by rememberSaveable { mutableStateOf<Long?>(null) }
     var notes by rememberSaveable { mutableStateOf(old?.notes.orEmpty()) }
-    var logo by rememberSaveable { mutableStateOf(old?.logo) }
-    var folderId by rememberSaveable { mutableStateOf(old?.folderId) }
-    var notify by rememberSaveable { mutableStateOf(old?.notify ?: false) }
-    var notifyDays by rememberSaveable { mutableStateOf(old?.notifyDaysBefore ?: -1) }
-    var cancellation by rememberSaveable { mutableStateOf(old?.cancellationDate?.toString()) }
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val permission = rememberNotificationPermission()
     var submitted by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
 
     val priceValue = parsePrice(price)
-    val frequencyValue = frequency.toIntOrNull()?.takeIf { it in 1..MAX_FREQUENCY }
-    val valid = name.isNotBlank() && priceValue != null && (!cycle.recurring || frequencyValue != null)
+    val invalidDates = cycle.recurring && start?.let { LocalDate.parse(it) > LocalDate.parse(next) } == true
+    val valid = !invalidDates && name.isNotBlank() && priceValue != null
     val field = Modifier.fillMaxWidth()
 
     // The save button stays put below the scrolling fields.
     Column(modifier.fillMaxSize().imePadding()) {
-    Column(
-        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-            // Same order as the web form.
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Field(
-                name, { name = it }, R.string.name, Modifier.weight(1f),
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(17.dp),
+        ) {
+            SubscriptionField(
+                name, { name = it }, R.string.name, field,
                 error = R.string.required.takeIf { submitted && name.isBlank() },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             )
-            LogoField(viewModel, name, logo) { logo = it }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Field(
-                price, { price = it }, R.string.price, Modifier.fillMaxWidth(),
+            SubscriptionField(
+                price, { price = it }, R.string.price, field,
                 error = R.string.invalid_number.takeIf { submitted && priceValue == null },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (cycle.recurring) {
-                Field(
-                    frequency, { frequency = it.filter(Char::isDigit).take(3) }, R.string.every, Modifier.weight(1f),
-                    error = R.string.invalid_frequency.takeIf { submitted && frequencyValue == null },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
+            if (categories.isNotEmpty()) {
+                val options = categories.map { it.id to categoryLabel(it.name) }
+                val selected = selectedCategory ?: existing?.categories?.firstOrNull()?.id ?: categories.first().id
+                MenuField(R.string.category, selected, options, { selectedCategory = it }, field)
             }
-            MenuField(R.string.period, cycle, Cycle.entries.map { it to cycleName(it) }, { cycle = it }, Modifier.weight(1f))
-        }
-        if (cycle.recurring) SwitchRow(R.string.auto_renew, autoRenew) { autoRenew = it }
-        DateField(R.string.start_date, start, { start = it }, clearable = true)
-        val startDate = start?.let(LocalDate::parse)
-        DateField(
-            if (cycle.recurring) R.string.next_payment else R.string.payment_date, next, { next = it!! },
-            // The first date after today on the schedule that began on the start date.
-            onCalculate = if (startDate == null || !cycle.recurring || frequencyValue == null) {
-                null
-            } else {
-                {
-                    BillingSchedule.advance(startDate, frequencyValue, cycle, LocalDate.now().plusDays(1), anchor = startDate)
-                        ?.let { next = it.toString() }
+            if (cycle.recurring) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DateField(R.string.start_date, start, { start = it; updateEnd() }, clearable = true, modifier = Modifier.weight(1f))
+                    DateField(R.string.next_payment, next, { next = requireNotNull(it) }, modifier = Modifier.weight(1f))
                 }
-            },
-        )
-        val none = stringResource(R.string.none)
-        // "No category" is what having none selected means.
-        val choosable = categories.drop(1)
-        SheetField(
-            R.string.category,
-            choosable.filter { it.id in categoryIds }.joinToString { it.name }.ifEmpty { none },
-            choosable.map { Choice(it.id, it.name) }, categoryIds.toSet(),
-            { id -> categoryIds = if (id in categoryIds) categoryIds.filter { it != id }.toLongArray() else categoryIds + id },
-            field, multiple = true,
-        )
-        if (folders.isNotEmpty()) {
-            SheetField(
-                R.string.folder, folders.firstOrNull { it.id == folderId }?.name ?: none,
-                listOf(Choice<Long?>(null, none)) + folders.map { Choice<Long?>(it.id, it.name) },
-                setOf(folderId), { folderId = it }, field,
-            )
+                if (invalidDates) Text(stringResource(R.string.date_order), color = MaterialTheme.colorScheme.error)
+            } else {
+                DateField(R.string.payment_date, next, { next = it!! })
+            }
+            SubscriptionField(notes, { notes = it }, R.string.notes, field, singleLine = false, minLines = 3)
         }
-        SwitchRow(R.string.enable_notifications, notify) {
-            notify = it
-            if (it) permission.request()
-        }
-        if (notify) {
-            val defaultDays = settings?.notifyDays ?: 1
-            val choices = noticeChoices(defaultDays)
-            SheetField(
-                R.string.notify_me, choices.first { it.key == notifyDays.coerceIn(-1, 180) }.title,
-                choices, setOf(notifyDays), { notifyDays = it }, field,
-            )
-        }
-        if (cycle.recurring) {
-            DateField(R.string.cancellation_notification, cancellation, {
-                cancellation = it
-                if (it != null) permission.request()
-            }, clearable = true)
-        }
-        if ((notify || cancellation != null) && !permission.granted) {
-            Text(stringResource(R.string.notifications_blocked), color = MaterialTheme.colorScheme.error)
-        }
-        Field(url, { url = it }, R.string.url, field, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        Field(notes, { notes = it }, R.string.notes, field, singleLine = false, minLines = 3)
-        SwitchRow(R.string.inactive, inactive) { inactive = it }
-    }
 
         Button(
             onClick = {
                 submitted = true
                 if (!valid || saving) return@Button
-                val row = 
+                val row =
                     (old ?: Subscription(name = "", price = 0.0, currencyId = currencyId, cycle = cycle, frequency = 1, nextPayment = LocalDate.parse(next))).copy(
                         name = name.trim(),
                         price = priceValue!!,
                         currencyId = currencyId,
                         cycle = cycle,
-                        frequency = frequencyValue ?: 1,
+                        frequency = frequency,
+                        anchorDate = if (old != null && old.nextPayment.toString() == next && old.startDate?.toString() == start)
+                            old.anchorDate else BillingSchedule.anchorDate(start?.let(LocalDate::parse), LocalDate.parse(next), cycle, frequency),
                         nextPayment = LocalDate.parse(next),
                         startDate = start?.let(LocalDate::parse),
-                        autoRenew = autoRenew,
-                        inactive = inactive,
-                        url = url.trim(),
+                        autoRenew = false,
                         notes = notes.trim(),
-                        logo = logo,
-                        // The themed variant belongs to the logo it was made from.
-                        logoVariant = old?.logoVariant.takeIf { logo == old?.logo },
-                        logoTextColor = old?.logoTextColor.takeIf { logo == old?.logo },
-                        folderId = folderId,
-                        notify = notify,
-                        notifyDaysBefore = notifyDays.takeIf { notify },
-                        cancellationDate = cancellation?.takeIf { cycle.recurring }?.let(LocalDate::parse),
                     )
+                focus.clearFocus()
                 saving = true
-                // “无分类”不作为选中项保存。
-                val chosen = categoryIds.toSet() - setOfNotNull(categories.firstOrNull()?.id)
+                val chosen = selectedCategory?.let { id ->
+                    if (id == categories.firstOrNull()?.id) emptySet() else setOf(id)
+                } ?: existing?.categories.orEmpty().map { it.id }.toSet()
                 scope.launch {
                     if (viewModel.save(row, chosen)) onDone()
                     saving = false
                 }
             },
             // Stays as it is while saving, with the progress in it: a greyed-out button looks like nothing is happening.
-            shapes = ButtonDefaults.shapes(),
-            modifier = field.padding(horizontal = 16.dp, vertical = 8.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = formBlue, contentColor = androidx.compose.ui.graphics.Color.White),
+            shape = RoundedCornerShape(14.dp),
+            modifier = field.padding(horizontal = 20.dp, vertical = 12.dp).heightIn(min = 52.dp),
         ) {
             if (saving) {
                 LoadingIndicator(Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)

@@ -28,6 +28,27 @@ private const val MAX_STEPS = 10_000
  * months go back to it: 31 Jan, 28 Feb, 31 Mar.
  */
 object BillingSchedule {
+    /** First occurrence after the subscription starts, with short months capped at month end. */
+    fun nextMonthly(start: LocalDate, day: Int): LocalDate {
+        require(day in 1..31)
+        val date = addMonths(start, 0, day)
+        return if (date > start) date else addMonths(start, 1, day)
+    }
+
+    fun monthlyAnchor(next: LocalDate, day: Int): LocalDate {
+        require(day in 1..31 && minOf(day, next.lengthOfMonth()) == next.dayOfMonth)
+        return if (next.dayOfMonth == day) next else addMonths(next, -1, day)
+    }
+
+    /** Preview and commit use the same billing anchor, including at month ends. */
+    fun manualRenewal(next: LocalDate, frequency: Int, cycle: Cycle, today: LocalDate, periods: Int, anchor: LocalDate?): LocalDate? {
+        if (periods !in setOf(1, 3, 12)) return null
+        val first = advance(next, frequency, cycle, today, renew = true, anchor = anchor) ?: return null
+        val base = currentAnchor(anchor, next)
+        val start = if (first == today) shift(first, 1, cycle, frequency, base) else first
+        return shift(start, periods - 1L, cycle, frequency, base)
+    }
+
 
     fun addMonths(date: LocalDate, months: Long, day: Int): LocalDate {
         val month = YearMonth.from(date).plusMonths(months)

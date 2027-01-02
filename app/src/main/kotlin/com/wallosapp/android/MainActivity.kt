@@ -52,7 +52,5 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refresh()
-        // Also after the permission prompt closes.
-        viewModel.checkReminders()
     }
 }

@@ -37,18 +37,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wallosapp.android.R
 import com.wallosapp.core.BulkAction
 
-private enum class Step { CLOSED, ACTIONS, TIMING, CATEGORY, DELETE }
+private enum class Step { CLOSED, ACTIONS, CATEGORY, DELETE }
 
 /** The top bar while subscriptions are selected, and the web app's bulk actions. */
 @Composable
 fun SelectionBar(viewModel: AppViewModel, selected: Set<Long>, onSelectAll: () -> Unit, onDone: () -> Unit) {
     var step by rememberSaveable { mutableStateOf(Step.CLOSED) }
     val categories by viewModel.categories.collectAsStateWithLifecycle()
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val permission = rememberNotificationPermission()
 
     fun apply(action: BulkAction) {
-        if (action == BulkAction.EnableNotifications || action is BulkAction.NotifyDays) permission.request()
         viewModel.bulk(selected, action)
         step = Step.CLOSED
         onDone()
@@ -72,22 +69,16 @@ fun SelectionBar(viewModel: AppViewModel, selected: Set<Long>, onSelectAll: () -
 
     val title = when (step) {
         Step.ACTIONS -> R.string.bulk_actions
-        Step.TIMING -> R.string.bulk_timing
         Step.CATEGORY -> R.string.bulk_category
         Step.CLOSED, Step.DELETE -> null
     }
     if (title != null) {
-        val notice = noticeChoices(settings?.notifyDays ?: 1)
         val choices: List<Pair<String, () -> Unit>> = when (step) {
             Step.ACTIONS -> listOf(
-                stringResource(R.string.bulk_enable) to { apply(BulkAction.EnableNotifications) },
-                stringResource(R.string.bulk_disable) to { apply(BulkAction.DisableNotifications) },
-                stringResource(R.string.bulk_timing) to { step = Step.TIMING },
                 stringResource(R.string.bulk_category) to { step = Step.CATEGORY },
                 stringResource(R.string.delete) to { step = Step.DELETE },
             )
-            Step.TIMING -> notice.map { it.title to { apply(BulkAction.NotifyDays(it.key)) } }
-            Step.CATEGORY -> categories.map { it.name to { apply(BulkAction.SetCategory(it.id)) } }
+            Step.CATEGORY -> categories.map { categoryLabel(it.name) to { apply(BulkAction.SetCategory(it.id)) } }
             else -> emptyList()
         }
         ModalBottomSheet(

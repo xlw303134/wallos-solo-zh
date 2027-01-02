@@ -53,6 +53,13 @@ class TrendsTest {
         cancellationDate = cancellation,
     )
 
+    @Test fun threeMonthProjection() {
+        val today = LocalDate.of(2026, 12, 7)
+        val result = trends(listOf(item(10.0)), today, emptyList(), null, months = 3)
+        assertEquals(listOf(YearMonth.of(2027, 1), YearMonth.of(2027, 2), YearMonth.of(2027, 3)), result.projection.map { it.month })
+        assertEquals(listOf(10.0, 10.0, 10.0), result.projection.map { it.total })
+    }
+
     @Test
     fun changeAndCancellations() {
         val today = LocalDate.of(2026, 12, 7)
